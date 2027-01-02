@@ -219,7 +219,7 @@ export function useReceiveViewModel(): ReceiveViewModel {
       if (status === 'completed' || status === 'paused') continue
       try {
         const file = await downloadOne(offer, zip)
-        if (zipDl && file) await zipDl.addFile(offer.name, file)
+        if (zipDl && file) await zipDl.addFile(offer, file)
       } catch (cause) {
         setError(describeError(cause))
         if (zipDl) {

@@ -1,4 +1,5 @@
 import { Zip, ZipPassThrough } from 'fflate'
+import type { FileOffer } from '../peerProtocol'
 import {
   FLUSH_GRACE_MS,
   startStreamDownload,
@@ -30,6 +31,7 @@ export class ZipDownload {
   private failure: unknown = null
   private zip!: Zip
   private readonly blobChunks: Uint8Array[] = []
+  private readonly usedNames = new Set<string>()
 
   private constructor(
     private readonly zipName: string,
@@ -54,8 +56,21 @@ export class ZipDownload {
     return self
   }
 
-  async addFile(name: string, file: File): Promise<void> {
-    const entry = new ZipPassThrough(safeEntryName(name))
+  private unusedName(name: string): string {
+    const dot = name.lastIndexOf('.')
+    const end = dot > name.lastIndexOf('/') + 1 ? dot : name.length
+    let unused = name
+    // Windows and macOS treat names that differ only in case as the same file.
+    for (let n = 1; this.usedNames.has(unused.toLowerCase()); n++) {
+      unused = `${name.slice(0, end)} (${n})${name.slice(end)}`
+    }
+    this.usedNames.add(unused.toLowerCase())
+    return unused
+  }
+
+  async addFile({ name, path }: Pick<FileOffer, 'name' | 'path'>, file: File): Promise<void> {
+    const folder = path.slice(0, path.lastIndexOf('/') + 1)
+    const entry = new ZipPassThrough(this.unusedName(safeEntryName(folder + name)))
     this.zip.add(entry)
     const reader = file.stream().getReader()
     for (;;) {
