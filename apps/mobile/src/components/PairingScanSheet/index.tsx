@@ -80,6 +80,7 @@ export function PairingScanSheet({
 
       try {
         scanLockRef.current = true
+        lastScanRef.current = { data, seenAt: 0 }
         setIsResolving(true)
         await joinPairingSession(joinCode)
         onJoined?.(joinCode)
@@ -106,7 +107,6 @@ export function PairingScanSheet({
         lastScan.seenAt = Date.now()
         return
       }
-      lastScanRef.current = { data, seenAt: 0 }
       resolveCode(data).catch(() => {})
     },
     [canScan, resolveCode]
