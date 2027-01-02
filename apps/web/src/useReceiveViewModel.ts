@@ -191,6 +191,7 @@ export function useReceiveViewModel(): ReceiveViewModel {
         {
           onProgress: (bytes) => patchFile(offer.id, { received: bytes }),
           onDone: (_name, size, file) => {
+            if (toOpfs && !file) throw new Error('Downloaded file is missing from storage')
             patchFile(offer.id, { status: 'completed', received: size })
             received = file
           }
@@ -210,25 +211,34 @@ export function useReceiveViewModel(): ReceiveViewModel {
       const count = connectionRef.current?.offers.length ?? 0
       zipDl = await ZipDownload.open(`altersend-${count}-files.zip`)
     }
-    while (queue.current.length > 0) {
-      const id = queue.current.shift()
-      if (!id) continue
-      const offer = connectionRef.current?.offers.find((o) => o.id === id)
-      if (!offer) continue
-      const status = statusOf(id)
-      if (status === 'completed' || status === 'paused') continue
-      try {
-        const file = await downloadOne(offer, zip)
-        if (zipDl && file) await zipDl.addFile(offer.name, file)
-      } catch (cause) {
-        setError(describeError(cause))
-        if (zipDl) {
-          await zipDl.abort(cause)
-          return
+    const zipped: string[] = []
+    try {
+      while (queue.current.length > 0) {
+        const id = queue.current.shift()
+        if (!id) continue
+        const offer = connectionRef.current?.offers.find((o) => o.id === id)
+        if (!offer) continue
+        const status = statusOf(id)
+        if (status === 'completed' || status === 'paused') continue
+        let file: File | null = null
+        try {
+          file = await downloadOne(offer, zip)
+        } catch (cause) {
+          setError(describeError(cause))
+        }
+        if (zipDl && file) {
+          zipped.push(id)
+          await zipDl.addFile(offer.name, file)
         }
       }
+      if (zipped.length > 0) await zipDl?.finish()
+      else await zipDl?.abort(new Error('No files to save'))
+    } catch (cause) {
+      // A broken ZIP loses every file already in it, so all of them must be downloaded again.
+      for (const id of zipped) patchFile(id, { status: 'failed' })
+      await zipDl?.abort(cause)
+      throw cause
     }
-    if (zipDl) await zipDl.finish()
   }
 
   const download = (offerIds: string[]) => {
@@ -251,7 +261,10 @@ export function useReceiveViewModel(): ReceiveViewModel {
 
     draining.current = true
     drainQueue(shouldZip(offerIds.length, forceZip))
-      .catch((cause) => setError(describeError(cause)))
+      .catch((cause) => {
+        queue.current = []
+        setError(describeError(cause))
+      })
       .finally(() => {
         draining.current = false
       })
