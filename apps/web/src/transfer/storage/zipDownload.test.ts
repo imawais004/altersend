@@ -15,13 +15,18 @@ it('keeps every file when names repeat across folders or clash', async () => {
     '/Notes.txt',
     '/notes.txt',
     '/v1.2/LICENSE',
-    '/v1.2/LICENSE'
+    '/v1.2/LICENSE',
+    '/photos',
+    '/Photos/a.jpg',
+    '/photos/b.jpg',
+    '/music/c.mp3',
+    '/music'
   ]
   for (const [index, path] of paths.entries()) {
     const name = path.slice(path.lastIndexOf('/') + 1)
     await zip.addFile({ name, path }, new File([String(index)], name))
   }
-  await zip.addFile({ name: 'Shown name.pdf', path: '/docs/cached-123' }, new File(['7'], ''))
+  await zip.addFile({ name: 'Shown name.pdf', path: '/docs/cached-123' }, new File(['12'], ''))
   await zip.finish()
 
   const blob = vi.mocked(triggerDownload).mock.calls[0][0] as Blob
@@ -38,6 +43,11 @@ it('keeps every file when names repeat across folders or clash', async () => {
     'notes (2).txt': '4',
     'v1.2/LICENSE': '5',
     'v1.2/LICENSE (1)': '6',
-    'docs/Shown name.pdf': '7'
+    photos: '7',
+    'Photos (1)/a.jpg': '8',
+    'photos (1)/b.jpg': '9',
+    'music/c.mp3': '10',
+    'music (1)': '11',
+    'docs/Shown name.pdf': '12'
   })
 })

@@ -56,16 +56,27 @@ export class ZipDownload {
     return self
   }
 
-  private unusedName(name: string): string {
-    const dot = name.lastIndexOf('.')
-    const end = dot > name.lastIndexOf('/') + 1 ? dot : name.length
-    let unused = name
+  private isTaken(path: string, isFile: boolean): boolean {
     // Windows and macOS treat names that differ only in case as the same file.
-    for (let n = 1; this.usedNames.has(unused.toLowerCase()); n++) {
-      unused = `${name.slice(0, end)} (${n})${name.slice(end)}`
-    }
-    this.usedNames.add(unused.toLowerCase())
-    return unused
+    const key = path.toLowerCase()
+    return this.usedNames.has(key) || (isFile && this.usedNames.has(`${key}/`))
+  }
+
+  private unusedName(name: string): string {
+    const segments = name.split('/')
+    let path = ''
+    segments.forEach((segment, index) => {
+      const isFile = index === segments.length - 1
+      const dot = isFile ? segment.lastIndexOf('.') : -1
+      const end = dot > 0 ? dot : segment.length
+      let unused = path + segment
+      for (let n = 1; this.isTaken(unused, isFile); n++) {
+        unused = `${path}${segment.slice(0, end)} (${n})${segment.slice(end)}`
+      }
+      path = isFile ? unused : `${unused}/`
+      this.usedNames.add(path.toLowerCase())
+    })
+    return path
   }
 
   async addFile({ name, path }: Pick<FileOffer, 'name' | 'path'>, file: File): Promise<void> {
